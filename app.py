@@ -28,24 +28,19 @@ HTML_PAGE = """<!DOCTYPE html>
 </head>
 <body>
     <h2>স্মার্ট স্টাডি অ্যাসিস্ট্যান্ট</h2>
-
     <div class="box">
         <label><strong>১. অধ্যায়ের PDF বা বইয়ের ছবি দিন:</strong></label>
         <input type="file" id="fileInput" accept="application/pdf,image/*">
     </div>
-
     <div class="box">
         <label><strong>২. অথবা লেখা / টপিক লিখুন:</strong></label>
         <textarea id="chapterInput" placeholder="এখানে বইয়ের লেখা পেস্ট করুন বা টপিকের নাম লিখুন..."></textarea>
     </div>
-
     <div class="btn-group">
         <button class="btn-sum" onclick="process('summary')">সহজ করে বুঝিয়ে দাও</button>
         <button class="btn-quiz" onclick="process('quiz')">৫টি MCQ কুইজ দাও</button>
     </div>
-
     <div id="output">ফলাফল এখানে দেখাবে...</div>
-
     <script>
         function fileToBase64(file) {
             return new Promise((resolve, reject) => {
@@ -55,34 +50,22 @@ HTML_PAGE = """<!DOCTYPE html>
                 reader.onerror = error => reject(error);
             });
         }
-
         function formatText(text) {
-            return text
-                .replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")
-                .replace(/\*\*(.*?)\*\*/g, "<b>$1</b>")
-                .replace(/^\* /gm, "• ")
-                .replace(/\n/g, "<br>");
+            return text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")
+                       .replace(/\*\*(.*?)\*\*/g, "<b>$1</b>")
+                       .replace(/^\* /gm, "• ").replace(/\n/g, "<br>");
         }
-
         async function process(mode) {
             const text = document.getElementById("chapterInput").value;
             const file = document.getElementById("fileInput").files[0];
             const outputDiv = document.getElementById("output");
-
             if (!text.trim() && !file) {
                 outputDiv.innerText = "দয়া করে একটি PDF বা ছবি সিলেক্ট করুন অথবা কিছু লেখা দিন।";
                 return;
             }
-
             outputDiv.innerText = mode === 'quiz' ? "অপেক্ষা করুন, কুইজ তৈরি হচ্ছে..." : "অপেক্ষা করুন, পড়া সহজ করে সাজানো হচ্ছে...";
-
-            let fileBase64 = null;
-            let mimeType = null;
-            if (file) {
-                fileBase64 = await fileToBase64(file);
-                mimeType = file.type;
-            }
-
+            let fileBase64 = null, mimeType = null;
+            if (file) { fileBase64 = await fileToBase64(file); mimeType = file.type; }
             try {
                 const res = await fetch("/process", {
                     method: "POST",
@@ -91,9 +74,7 @@ HTML_PAGE = """<!DOCTYPE html>
                 });
                 const data = await res.json();
                 outputDiv.innerHTML = formatText(data.result);
-            } catch (e) {
-                outputDiv.innerText = "সমস্যা হয়েছে: " + e.message;
-            }
+            } catch (e) { outputDiv.innerText = "সমস্যা হয়েছে: " + e.message; }
         }
     </script>
 </body>
@@ -121,20 +102,14 @@ class Handler(http.server.BaseHTTPRequestHandler):
             
             parts = []
             if file_base64:
-                parts.append({
-                    "inline_data": {
-                        "mime_type": mime_type,
-                        "data": file_base64
-                    }
-                })
+                parts.append({"inline_data": {"mime_type": mime_type, "data": file_base64}})
             
             if mode == "quiz":
-                prompt = f"প্রদত্ত অধ্যায়, ছবি বা টপিকের ওপর ভিত্তি করে শিক্ষার্থীদের অনুশীলনের জন্য ৫টি গুরুত্বপূর্ণ MCQ প্রশ্ন তৈরি করো (প্রতিটি প্রশ্নের ৪টি অপশন থাকবে এবং একদম নিচে সঠিক উত্তরগুলো দেওয়া থাকবে)।\n{chapter_text}"
+                prompt = f"প্রদত্ত অধ্যায়, ছবি বা টপিকের ওপর ভিত্তি করে শিক্ষার্থীদের অনুশীলনের জন্য ৫টি গুরুত্বপূর্ণ MCQ প্রশ্ন তৈরি করো (৪টি অপশন ও নিচে উত্তর থাকবে)।\n{chapter_text}"
             else:
                 prompt = f"প্রদত্ত অধ্যায়, ছবি বা টপিকটি একজন শিক্ষার্থীকে খুব সহজ ভাষায় সংক্ষেপে (In-short) পয়েন্ট আকারে বুঝিয়ে দাও।\n{chapter_text}"
                 
             parts.append({"text": prompt})
-
             payload = json.dumps({"contents": [{"parts": parts}]}).encode("utf-8")
             req = urllib.request.Request(url, data=payload, headers={"Content-Type": "application/json"})
 
@@ -142,9 +117,6 @@ class Handler(http.server.BaseHTTPRequestHandler):
                 with urllib.request.urlopen(req) as resp:
                     resp_data = json.loads(resp.read().decode("utf-8"))
                     answer = resp_data["candidates"][0]["content"]["parts"][0]["text"]
-            except urllib.error.HTTPError as e:
-                err_body = e.read().decode("utf-8")
-                answer = f"HTTP Error {e.code}: {err_body}"
             except Exception as e:
                 answer = f"Error: {str(e)}"
 
@@ -153,7 +125,9 @@ class Handler(http.server.BaseHTTPRequestHandler):
             self.end_headers()
             self.wfile.write(json.dumps({"result": answer}).encode("utf-8"))
 
-print("Smart Study App is running at http://localhost:int(os.environ.get("PORT", 8080))")
+port = int(os.environ.get("PORT", 8080))
 socketserver.TCPServer.allow_reuse_address = True
-with socketserver.TCPServer(("", int(os.environ.get("PORT", 8080))), Handler) as httpd:
+with socketserver.TCPServer(("0.0.0.0", port), Handler) as httpd:
+    print(f"Server running on {port}")
     httpd.serve_forever()
+
